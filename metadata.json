@@ -1,0 +1,6 @@
+{
+  "name": "TenaCycle — Wellness & Private Support",
+  "description": "Discreet menstrual cycle tracker and confidential, multilingual, trauma-informed Gender-Based Violence support, safety planning, and multi-sector reporting platform for Ethiopia.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
