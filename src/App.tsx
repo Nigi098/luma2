@@ -9,6 +9,9 @@ import { SafetyPlansView } from './components/SafetyPlansView';
 import { SupportIntake } from './components/SupportIntake';
 import { TopBar } from './components/TopBar';
 import { WitnessUpload } from './components/WitnessUpload';
+import { AdminDashboard } from './components/AdminDashboard';
+import { DonationView } from './components/DonationView';
+import { EnatBankView } from './components/EnatBankView';
 import { AccessibilityProvider, useAccessibility } from './hooks/useAccessibility';
 import { TRANSLATIONS } from './i18n/translations';
 import type {
@@ -23,7 +26,7 @@ import type {
 function AppShell() {
   const { highContrast, stopSpeaking } = useAccessibility();
   const [language, setLanguage] = useState<LanguageCode>('en');
-  const [mode, setMode] = useState<'calendar' | 'support'>('calendar');
+  const [mode, setMode] = useState<'calendar' | 'support' | 'admin' | 'donation' | 'enat-bank'>('calendar');
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('intake');
   const [panicHidden, setPanicHidden] = useState(false);
 
@@ -141,7 +144,7 @@ function AppShell() {
       }`}
     >
       <TopBar
-        mode={mode}
+        mode={mode === 'calendar' ? 'calendar' : 'support'}
         language={language}
         activeTab={activeTab}
         onNavigateCalendar={handleNavigateCalendar}
@@ -149,6 +152,16 @@ function AppShell() {
         onQuickExit={handleQuickExit}
         onPanicHide={() => setPanicHidden(true)}
       />
+
+      {mode === 'admin' && (
+        <AdminDashboard onBackHome={() => setMode('calendar')} />
+      )}
+      {mode === 'donation' && (
+        <DonationView onBackHome={() => setMode('calendar')} />
+      )}
+      {mode === 'enat-bank' && (
+        <EnatBankView onBack={() => setMode('support')} />
+      )}
 
       <AccessibilityControls
         language={language}

@@ -25,6 +25,15 @@ import {
   verifyResponderToken,
 } from './server/store.ts';
 import type { CaseStatus, LanguageCode, SectorRole } from './server/types.ts';
+import {
+  addHelpline,
+  getAdminOverview,
+  loginAdmin,
+  reconcileDonation,
+  submitDonation,
+  toggleActionTakerVerification,
+  verifyAdminToken,
+} from './server/admin.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -464,6 +473,121 @@ app.patch('/api/responders/cases/:caseCode', requireResponderAuth, (req, res) =>
   }
 
   res.json({ updatedCase: updated });
+});
+
+// ==============================================================================
+// Administrator Dashboard & Donation Reconciliation APIs
+// ==============================================================================
+app.post('/api/admin/login', (req, res) => {
+  const { passcode } = req.body ?? {};
+  if (typeof passcode !== 'string' || !passcode.trim()) {
+    res.status(400).json({ error: 'Administrator passcode is required.' });
+    return;
+  }
+  const token = loginAdmin(passcode.trim());
+  if (!token) {
+    res.status(401).json({ error: 'Invalid administrator credentials.' });
+    return;
+  }
+  res.json({ token, scope: 'admin_ops' });
+});
+
+app.get('/api/admin/overview', (req, res) => {
+  if (!verifyAdminToken(req.headers.authorization)) {
+    res.status(401).json({ error: 'Unauthorized: valid admin session required.' });
+    return;
+  }
+  res.json(getAdminOverview());
+});
+
+app.post('/api/admin/action-takers/:id/toggle', (req, res) => {
+  if (!verifyAdminToken(req.headers.authorization)) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  const updated = toggleActionTakerVerification(req.params.id);
+  if (!updated) {
+    res.status(404).json({ error: 'Action taker not found.' });
+    return;
+  }
+  res.json({ actionTaker: updated });
+});
+
+app.post('/api/admin/helplines', (req, res) => {
+  if (!verifyAdminToken(req.headers.authorization)) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  const { name, phoneNumber, category, region, isTollFree } = req.body ?? {};
+  if (!name || !phoneNumber || !category) {
+    res.status(400).json({ error: 'Name, phone number, and category are required.' });
+    return;
+  }
+  const created = addHelpline({
+    name: String(name),
+    phoneNumber: String(phoneNumber),
+    category,
+    region: String(region || 'National'),
+    isTollFree: Boolean(isTollFree ?? true),
+    isActive: true,
+  });
+  res.status(201).json({ helpline: created });
+});
+
+app.post('/api/admin/donations/:id/reconcile', (req, res) => {
+  if (!verifyAdminToken(req.headers.authorization)) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  const { status, notes } = req.body ?? {};
+  if (status !== 'verified' && status !== 'rejected') {
+    res.status(400).json({ error: 'Status must be verified or rejected.' });
+    return;
+  }
+  const updated = reconcileDonation(req.params.id, status, notes);
+  if (!updated) {
+    res.status(404).json({ error: 'Donation not found.' });
+    return;
+  }
+  res.json({ donation: updated });
+});
+
+// Public Donation Submission (never auto-verified)
+app.post('/api/donations', (req, res) => {
+  const { amountEtb, isAnonymous, donorAlias, transactionReference } = req.body ?? {};
+  const amount = Number(amountEtb);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    res.status(400).json({ error: 'Please enter a valid donation amount in ETB.' });
+    return;
+  }
+  if (typeof transactionReference !== 'string' || transactionReference.trim().length < 4) {
+    res.status(400).json({ error: 'Please provide a valid transaction reference.' });
+    return;
+  }
+  const record = submitDonation({
+    amountEtb: amount,
+    isAnonymous: Boolean(isAnonymous ?? true),
+    donorAlias,
+    transactionReference,
+  });
+  res.status(201).json({
+    donation: record,
+    notice: 'Submitted as pending_verification. Verified only after financial reconciliation.',
+  });
+});
+
+// Fayda Digital ID Sandbox Adapter
+app.post('/api/auth/fayda/sandbox', (req, res) => {
+  const { faydaAlias, role } = req.body ?? {};
+  const allowedRole = role === 'action_taker' ? 'action_taker' : 'survivor';
+  const sessionToken = crypto.randomBytes(24).toString('hex');
+  res.json({
+    mode: 'fayda_sandbox',
+    sessionToken,
+    role: allowedRole,
+    displayAlias: typeof faydaAlias === 'string' && faydaAlias.trim() ? faydaAlias.trim() : 'Fayda Sandbox User',
+    disclaimer: 'Sandbox authentication adapter active. Production requires official Fayda OIDC credentials.',
+  });
 });
 
 async function startServer() {
